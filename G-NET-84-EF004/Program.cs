@@ -23,7 +23,7 @@ internal class Program
             {
                 case "1": AddCustomer(context); break;
                 case "2": OpenAccount(context); break;
-                case "3": ComingSoon(); break;
+                case "3": UpdateAccountStatus(context); break;
                 case "4": ComingSoon(); break;
                 case "5": ComingSoon(); break;
                 case "0":
@@ -222,6 +222,53 @@ internal class Program
     }
 
     #endregion
+
+    #region Question 3: Update Account Status
+
+    static void UpdateAccountStatus(AppDbContext context)
+    {
+        Console.WriteLine("--- Update Account Status ---");
+
+        string accountNumber = ReadRequired("Account Number : ", 20);
+        int customerId = ReadIntInRange("Customer Id    : ", 1, int.MaxValue);
+
+        var link = context.CustomerAccounts
+            .FirstOrDefault(ca => ca.AccountNumber == accountNumber && ca.CustomerId == customerId);
+
+        if (link is null)
+        {
+            PrintError($"Customer #{customerId} is not linked to account '{accountNumber}'.");
+            return;
+        }
+
+        Console.WriteLine("New Status:");
+        Console.WriteLine("    1) Active");
+        Console.WriteLine("    2) Closed");
+        int choice = ReadIntInRange("  Choice: ", 1, 2);
+        AccountStatus newStatus = choice == 1 ? AccountStatus.Active : AccountStatus.Closed;
+
+        if (link.AccountStatus == newStatus)
+        {
+            PrintInfo($"The status is already {newStatus}. Nothing to change.");
+            return;
+        }
+
+        link.AccountStatus = newStatus;
+
+        try
+        {
+            context.SaveChanges();
+            PrintSuccess($"Status updated to {newStatus}.");
+        }
+        catch (DbUpdateException)
+        {
+            context.ChangeTracker.Clear();
+            PrintError("Could not update the status. Please try again.");
+        }
+    }
+
+    #endregion
+
     #region Input helpers (never crash, ask again)
 
     static string ReadRequired(string prompt, int maxLength)
