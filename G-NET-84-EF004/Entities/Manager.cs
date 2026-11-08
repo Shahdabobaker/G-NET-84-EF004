@@ -8,6 +8,5 @@ public class Manager
     public string PhoneNumber { get; set; } = string.Empty;
     public DateTime HireDate { get; set; }
 
-    // One-to-One with Branch
     public Branch? Branch { get; set; }
 }
