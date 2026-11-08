@@ -25,7 +25,7 @@ internal class Program
                 case "2": OpenAccount(context); break;
                 case "3": UpdateAccountStatus(context); break;
                 case "4": RemoveAccountFromCustomer(context); break;
-                case "5": ComingSoon(); break;
+                case "5": ListCustomers(context); break;
                 case "0":
                     running = false;
                     Console.WriteLine();
@@ -328,6 +328,50 @@ internal class Program
         {
             context.ChangeTracker.Clear();
             PrintError("Could not remove the account link. Please try again.");
+        }
+    }
+
+    #endregion
+
+    #region Question 5: List all Customers (with accounts)
+    static void ListCustomers(AppDbContext context)
+    {
+        Console.WriteLine("--- All Customers ---");
+        Console.WriteLine();
+
+        var customers = context.Customers
+            .AsNoTracking()
+            .Include(c => c.CustomerAccounts)
+                .ThenInclude(ca => ca.Account)
+                    .ThenInclude(a => a.Branch)
+            .OrderBy(c => c.Id)
+            .ToList();
+
+        if (customers.Count == 0)
+        {
+            PrintInfo("  (no customers yet)");
+            return;
+        }
+
+        foreach (var customer in customers)
+        {
+            Console.WriteLine($"  #{customer.Id} {customer.FullName} ({customer.CustomerType})");
+
+            if (customer.CustomerAccounts.Count == 0)
+            {
+                Console.WriteLine("      (no accounts)");
+                continue;
+            }
+
+            foreach (var link in customer.CustomerAccounts)
+            {
+                var account = link.Account;
+                string balance = account.CurrentBalance.ToString("N2", CultureInfo.InvariantCulture);
+
+                Console.WriteLine(
+                    $"      {account.AccountNumber,-10} {account.AccountType,-9} " +
+                    $"Balance: {balance,12}   {link.OwnershipType,-9} {link.AccountStatus,-7} @ {account.Branch.Name}");
+            }
         }
     }
 
