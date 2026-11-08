@@ -22,7 +22,7 @@ internal class Program
             switch (choice)
             {
                 case "1": AddCustomer(context); break;
-                case "2": ComingSoon(); break;
+                case "2": OpenAccount(context); break;
                 case "3": ComingSoon(); break;
                 case "4": ComingSoon(); break;
                 case "5": ComingSoon(); break;
@@ -60,6 +60,7 @@ internal class Program
     static void ComingSoon() => PrintInfo("This option will be added in the next step.");
 
     #endregion
+
     #region Question 1: Add a new Customer
     static void AddCustomer(AppDbContext context)
     {
@@ -112,6 +113,115 @@ internal class Program
 
     #endregion
 
+    #region Question 2: Open a new Account for a Customer
+    static void OpenAccount(AppDbContext context)
+    {
+        Console.WriteLine("--- Open New Account ---");
+
+        string accountNumber = ReadRequired("Account Number : ", 20);
+
+        Console.WriteLine("Account Type:");
+        Console.WriteLine("    1) Savings");
+        Console.WriteLine("    2) Current");
+        Console.WriteLine("    3) Business");
+        int typeChoice = ReadIntInRange("  Choice: ", 1, 3);
+        AccountType accountType = typeChoice switch
+        {
+            1 => AccountType.Savings,
+            2 => AccountType.Current,
+            _ => AccountType.Business
+        };
+
+        string branchCode = ReadRequired("Branch Code    : ", 20);
+        int customerId = ReadIntInRange("Customer Id    : ", 1, int.MaxValue);
+
+        Console.WriteLine("Ownership Role:");
+        Console.WriteLine("    1) Primary");
+        Console.WriteLine("    2) CoHolder");
+        int roleChoice = ReadIntInRange("  Choice: ", 1, 2);
+        OwnershipType ownershipType = roleChoice == 1 ? OwnershipType.Primary : OwnershipType.CoHolder;
+
+        PrintInfo($"Validating branch '{branchCode}' and customer #{customerId}...");
+
+        var branch = context.Branches.FirstOrDefault(b => b.Code == branchCode);
+        if (branch is null)
+        {
+            PrintError($"Branch '{branchCode}' does not exist.");
+            return;
+        }
+
+        var customer = context.Customers.Find(customerId);
+        if (customer is null)
+        {
+            PrintError($"Customer #{customerId} does not exist.");
+            return;
+        }
+
+        var account = context.Accounts.FirstOrDefault(a => a.AccountNumber == accountNumber);
+
+        if (account is null)
+        {
+            if (ownershipType != OwnershipType.Primary)
+            {
+                PrintError("A new account must start with a Primary owner.");
+                return;
+            }
+
+            account = new Account
+            {
+                AccountNumber = accountNumber,
+                CurrentBalance = 0,
+                AccountType = accountType,
+                OpeningDate = DateTime.Today,
+                BranchCode = branch.Code
+            };
+            context.Accounts.Add(account);
+        }
+        else
+        {
+            if (account.BranchCode != branch.Code)
+            {
+                PrintError($"Account '{accountNumber}' belongs to branch '{account.BranchCode}'.");
+                return;
+            }
+
+            if (ownershipType == OwnershipType.Primary)
+            {
+                PrintError($"Account '{accountNumber}' already exists with a Primary owner. Choose CoHolder to add a joint owner.");
+                return;
+            }
+
+            bool alreadyLinked = context.CustomerAccounts
+                .Any(ca => ca.CustomerId == customer.Id && ca.AccountNumber == account.AccountNumber);
+            if (alreadyLinked)
+            {
+                PrintError($"Customer #{customer.Id} is already linked to account '{accountNumber}'.");
+                return;
+            }
+        }
+
+        context.CustomerAccounts.Add(new CustomerAccount
+        {
+            CustomerId = customer.Id,
+            AccountNumber = account.AccountNumber,
+            OwnershipType = ownershipType,
+            OwnershipStartDate = DateTime.Today,
+            AccountStatus = AccountStatus.Active
+        });
+
+        try
+        {
+            context.SaveChanges();
+            PrintSuccess($"Account '{accountNumber}' created and linked to customer {customer.Id} as {ownershipType} owner.");
+        }
+        catch (DbUpdateException)
+        {
+            context.ChangeTracker.Clear();
+            PrintError("Could not save the account. Please try again.");
+        }
+    }
+
+    #endregion
     #region Input helpers (never crash, ask again)
 
     static string ReadRequired(string prompt, int maxLength)
