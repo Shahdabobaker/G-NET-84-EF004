@@ -24,7 +24,7 @@ internal class Program
                 case "1": AddCustomer(context); break;
                 case "2": OpenAccount(context); break;
                 case "3": UpdateAccountStatus(context); break;
-                case "4": ComingSoon(); break;
+                case "4": RemoveAccountFromCustomer(context); break;
                 case "5": ComingSoon(); break;
                 case "0":
                     running = false;
@@ -264,6 +264,70 @@ internal class Program
         {
             context.ChangeTracker.Clear();
             PrintError("Could not update the status. Please try again.");
+        }
+    }
+
+    #endregion
+
+    #region Question 4: Remove an Account from a Customer
+    static void RemoveAccountFromCustomer(AppDbContext context)
+    {
+        Console.WriteLine("--- Remove Account From Customer ---");
+
+        string accountNumber = ReadRequired("Account Number : ", 20);
+        int customerId = ReadIntInRange("Customer Id    : ", 1, int.MaxValue);
+
+        var link = context.CustomerAccounts
+            .FirstOrDefault(ca => ca.AccountNumber == accountNumber && ca.CustomerId == customerId);
+
+        if (link is null)
+        {
+            PrintError($"Customer #{customerId} is not linked to account '{accountNumber}'.");
+            return;
+        }
+
+        context.CustomerAccounts.Remove(link);
+
+        bool isLastOwner = !context.CustomerAccounts
+            .Any(ca => ca.AccountNumber == accountNumber && ca.CustomerId != customerId);
+
+        bool accountRemoved = false;
+        bool accountKept = false;
+
+        if (isLastOwner)
+        {
+            bool hasTransactions = context.Transactions.Any(t => t.AccountNumber == accountNumber);
+
+            if (hasTransactions)
+            {
+                accountKept = true;
+            }
+            else
+            {
+                var account = context.Accounts.Find(accountNumber);
+                if (account is not null)
+                {
+                    context.Accounts.Remove(account);
+                    accountRemoved = true;
+                }
+            }
+        }
+
+        try
+        {
+            context.SaveChanges();
+            Console.WriteLine();
+            PrintSuccess("  Ownership link deleted.");
+
+            if (accountRemoved)
+                PrintInfo($"      That was the last owner - account '{accountNumber}' was also removed.");
+            else if (accountKept)
+                PrintInfo($"      That was the last owner, but account '{accountNumber}' was kept because it has transactions.");
+        }
+        catch (DbUpdateException)
+        {
+            context.ChangeTracker.Clear();
+            PrintError("Could not remove the account link. Please try again.");
         }
     }
 
