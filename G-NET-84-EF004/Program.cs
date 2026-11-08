@@ -1,5 +1,10 @@
 ﻿using G_NET_84_EF004.Data;
 namespace G_NET_84_EF04;
+using System.Globalization;
+using System.Net.Mail;
+using G_NET_84_EF04.Entities;
+using G_NET_84_EF04.Enums;
+using Microsoft.EntityFrameworkCore;
 
 internal class Program
 {
@@ -16,7 +21,7 @@ internal class Program
 
             switch (choice)
             {
-                case "1": ComingSoon(); break;
+                case "1": AddCustomer(context); break;
                 case "2": ComingSoon(); break;
                 case "3": ComingSoon(); break;
                 case "4": ComingSoon(); break;
@@ -55,6 +60,136 @@ internal class Program
     static void ComingSoon() => PrintInfo("This option will be added in the next step.");
 
     #endregion
+    #region Question 1: Add a new Customer
+    static void AddCustomer(AppDbContext context)
+    {
+        Console.WriteLine("--- Add New Customer ---");
+
+        string fullName = ReadRequired("Full Name      : ", 100);
+
+        string nationalId = ReadDigits("National ID    : ", 8, 20);
+        if (context.Customers.Any(c => c.NationalId == nationalId))
+        {
+            PrintError("A customer with this National ID already exists.");
+            return;
+        }
+
+        DateTime dateOfBirth = ReadDate("Date of Birth  : (yyyy-MM-dd) ");
+        string email = ReadEmail("Email          : ");
+        string phone = ReadDigits("Phone          : ", 8, 15);
+        string address = ReadRequired("Address        : ", 200);
+
+        Console.WriteLine("Customer Type:");
+        Console.WriteLine("    1) Individual");
+        Console.WriteLine("    2) Business");
+        int typeChoice = ReadIntInRange("  Choice: ", 1, 2);
+        CustomerType customerType = typeChoice == 1 ? CustomerType.Individual : CustomerType.Business;
+
+        var customer = new Customer
+        {
+            FullName = fullName,
+            NationalId = nationalId,
+            DateOfBirth = dateOfBirth,
+            Email = email,
+            PhoneNumber = phone,
+            Address = address,
+            CustomerType = customerType
+        };
+
+        try
+        {
+            context.Customers.Add(customer);
+            context.SaveChanges();
+            Console.WriteLine();
+            PrintSuccess($"Customer created successfully. CustomerId = {customer.Id}");
+        }
+        catch (DbUpdateException)
+        {
+            context.Entry(customer).State = EntityState.Detached;
+            PrintError("Could not save the customer. Please check the data and try again.");
+        }
+    }
+
+    #endregion
+
+    #region Input helpers (never crash, ask again)
+
+    static string ReadRequired(string prompt, int maxLength)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = (Console.ReadLine() ?? "").Trim();
+
+            if (input.Length == 0) PrintError("This field is required.");
+            else if (input.Length > maxLength) PrintError($"Maximum length is {maxLength} characters.");
+            else return input;
+        }
+    }
+
+    static string ReadDigits(string prompt, int minLength, int maxLength)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = (Console.ReadLine() ?? "").Trim();
+
+            if (input.Length < minLength || input.Length > maxLength || !input.All(char.IsDigit))
+                PrintError($"Digits only, between {minLength} and {maxLength} digits.");
+            else
+                return input;
+        }
+    }
+
+    static DateTime ReadDate(string prompt)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = (Console.ReadLine() ?? "").Trim();
+
+            if (!DateTime.TryParseExact(input, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out DateTime date))
+                PrintError("Invalid date. Use the format yyyy-MM-dd (example: 2000-01-25).");
+            else if (date > DateTime.Today || date < new DateTime(1900, 1, 1))
+                PrintError("Date of birth must be in the past (and after 1900).");
+            else
+                return date;
+        }
+    }
+
+    static string ReadEmail(string prompt)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = (Console.ReadLine() ?? "").Trim();
+
+            bool valid = input.Length <= 150
+                         && MailAddress.TryCreate(input, out var addr)
+                         && addr.Address == input
+                         && input.Contains('.');
+
+            if (valid) return input;
+            PrintError("Invalid email address (example: name@example.com).");
+        }
+    }
+
+    static int ReadIntInRange(string prompt, int min, int max)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string? input = Console.ReadLine();
+
+            if (int.TryParse(input, out int value) && value >= min && value <= max)
+                return value;
+
+            PrintError($"Please enter a number between {min} and {max}.");
+        }
+    }
+
+    #endregion
 
     #region Output helpers
 
@@ -77,4 +212,5 @@ internal class Program
     }
 
     #endregion
+
 }
